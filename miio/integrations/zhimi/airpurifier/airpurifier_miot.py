@@ -111,7 +111,6 @@ _MAPPING_CPA4 = {
     # Air Purifier
     "power": {"siid": 2, "piid": 1},
     "mode": {"siid": 2, "piid": 4},
-    "fan_level": {"siid": 2, "piid": 5},
     # Environment
     "aqi": {"siid": 3, "piid": 4},
     # Filter
@@ -124,13 +123,16 @@ _MAPPING_CPA4 = {
     "child_lock": {"siid": 8, "piid": 1},
     # custom-service
     "motor_speed": {"siid": 9, "piid": 1},
-    "favorite_rpm": {"siid": 9, "piid": 3},
     "favorite_level": {"siid": 9, "piid": 11},
     # aqi
     "aqi_realtime_update_duration": {"siid": 11, "piid": 4},
     # Screen
     "led_brightness": {"siid": 13, "piid": 2},
 }
+
+# Models that fail when too many properties are requested at once.
+# cpa4 accepts 4, but then fails on the following request.
+_MAX_PROPERTIES = {"zhimi.airp.cpa4": 3}
 
 # https://miot-spec.org/miot-spec-v2/instance?type=urn:miot-spec-v2:device:air-purifier:0000A007:zhimi-vb4:1
 _MAPPING_VB4 = {
@@ -372,7 +374,6 @@ class AirPurifierMiotStatus(DeviceStatus):
         self.data = data
         self.model = model
 
-
     @property
     def is_on(self) -> bool:
         """Return True if device is on."""
@@ -588,18 +589,6 @@ class AirPurifierMiot(MiotDevice):
             "Filter type: {result.filter_type}\n",
         )
     )
-
-    def _initialize_descriptors(self) -> None:
-        """Initialize device descriptors.
-
-        Overridden to collect descriptors also from the update helper.
-        """
-        if self._initialized:
-            return
-
-        res = self.status()
-        self._descriptors.descriptors_from_object(res)
-
     def status(self) -> AirPurifierMiotStatus:
         """Retrieve properties."""
         # Some devices update the aqi information only every 30min.
@@ -608,20 +597,12 @@ class AirPurifierMiot(MiotDevice):
         if self.model == "zhimi.airpurifier.mb3":
             self.set_property("aqi_realtime_update_duration", 5)
 
-        # Some devices can't handle more than x parameters per 
-        # request. Default is 15. cpa4 works at 4 but when doing 
-        # multiple requests, the second one encountered an issue.
-        # All is OK with 3.
-        _props_per_request = 15
-        _LOGGER.debug("Model: %s", self.model)
-        if self.model == "zhimi.airp.cpa4":
-            _props_per_request = 3
-
-        _LOGGER.debug("Properties per request: %i", _props_per_request)
         return AirPurifierMiotStatus(
             {
                 prop["did"]: prop["value"] if prop["code"] == 0 else None
-                for prop in self.get_properties_for_mapping(max_properties=_props_per_request)
+                for prop in self.get_properties_for_mapping(
+                    max_properties=_MAX_PROPERTIES.get(self.model, 15)
+                )
             },
             self.model,
         )
