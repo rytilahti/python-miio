@@ -112,6 +112,15 @@ class GlobalContextObject:
         self.output = output
 
 
+# click < 8.2 stores the subcommand name in `protected_args`, newer
+# versions in `_protected_args` (the public name became read-only).
+_PROTECTED_ARGS_ATTR = (
+    "_protected_args"
+    if isinstance(getattr(click.Context, "protected_args", None), property)
+    else "protected_args"
+)
+
+
 class DeviceGroupMeta(type):
     _device_classes: set[type] = set()
     _supported_models: ClassVar[list[str]]
@@ -290,11 +299,7 @@ class DeviceGroup(click.Group):
             ctx.call_on_close(_save_cache)
 
     def invoke(self, ctx):
-        # click < 8.2 stores the subcommand name in `protected_args`, newer
-        # versions in `_protected_args` (the public name became read-only).
-        attr = (
-            "_protected_args" if hasattr(ctx, "_protected_args") else "protected_args"
-        )
+        attr = _PROTECTED_ARGS_ATTR
         if not getattr(ctx, attr) and not ctx.args and "status" in self.commands:
             setattr(ctx, attr, ["status"])
         return super().invoke(ctx)
