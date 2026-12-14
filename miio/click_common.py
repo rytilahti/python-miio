@@ -290,8 +290,13 @@ class DeviceGroup(click.Group):
             ctx.call_on_close(_save_cache)
 
     def invoke(self, ctx):
-        if not ctx._protected_args and not ctx.args and "status" in self.commands:
-            ctx._protected_args = ["status"]
+        # click < 8.2 stores the subcommand name in `protected_args`, newer
+        # versions in `_protected_args` (the public name became read-only).
+        attr = (
+            "_protected_args" if hasattr(ctx, "_protected_args") else "protected_args"
+        )
+        if not getattr(ctx, attr) and not ctx.args and "status" in self.commands:
+            setattr(ctx, attr, ["status"])
         return super().invoke(ctx)
 
     def command_callback(self, miio_command, miio_device, *args, **kwargs):
